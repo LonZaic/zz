@@ -35,8 +35,8 @@ export const useChatStore = defineStore('chat', {
         },
 
         visibleMessages(state) {
-            const msgs = state.messagesMap[state.currentId] || []
-            const bs = state.branchStateMap[state.currentId] || {}
+            const msgs = (state.messagesMap && state.messagesMap[state.currentId]) || []
+            const bs = (state.branchStateMap && state.branchStateMap[state.currentId]) || {}
             const result = []
             for (const msg of msgs) {
                 if (msg.role === 'user') {
@@ -74,13 +74,17 @@ export const useChatStore = defineStore('chat', {
         _hydrateMsg(m) {
             let files = []
             let designs = []
+            let downloadFiles = []
             if (m.files && m.files !== '[]') {
                 try { files = JSON.parse(m.files) } catch {}
             }
             if (m.designs && m.designs !== '[]') {
                 try { designs = JSON.parse(m.designs) } catch {}
             }
-            return { ...m, files, designs, reasoning: m.reasoning || '' }
+            if (m.download_files && m.download_files !== '[]') {
+                try { downloadFiles = JSON.parse(m.download_files) } catch {}
+            }
+            return { ...m, files, designs, _downloadFiles: downloadFiles, reasoning: m.reasoning || '' }
         },
 
         _initBranch(msgs) {
@@ -448,7 +452,8 @@ export const useChatStore = defineStore('chat', {
                 try {
                     const result = await convApi.addMessage(convId, {
                         role: 'ai', text: msg.text, parent_id: msg.parent_id,
-                        files: '[]', designs: designsJson, reasoning
+                        files: '[]', designs: designsJson, reasoning,
+                        downloadFiles: JSON.stringify(msg._downloadFiles || [])
                     })
                     realId = result.id
                 } catch (e) {
@@ -456,7 +461,7 @@ export const useChatStore = defineStore('chat', {
                     realId = 'failed_' + Date.now()
                 }
             } else {
-                realId = addMessage(convId, 'ai', msg.text, msg.parent_id, '[]', designsJson, reasoning)
+                realId = addMessage(convId, 'ai', msg.text, msg.parent_id, '[]', designsJson, reasoning, JSON.stringify(msg._downloadFiles || []))
             }
 
             const idx = msgs.findIndex(m => m.id === tempId)
@@ -466,6 +471,10 @@ export const useChatStore = defineStore('chat', {
                 designs: msg.designs || [],
                 _rawText: msg._rawText || '',
                 _agentEvents: msg._agentEvents || [],
+                _downloadFiles: msg._downloadFiles || [],
+                _devicePicker: msg._devicePicker || false,
+                _designSummary: msg._designSummary || '',
+                _isSystemFallback: msg._isSystemFallback || false,
             }
             if (idx !== -1) {
                 msgs[idx] = finalMsg

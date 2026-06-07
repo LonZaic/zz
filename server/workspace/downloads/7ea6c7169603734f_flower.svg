@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
+  <!-- 花茎 -->
+  <path d="M150 220 Q140 260 150 290" stroke="#2d8a4e" stroke-width="6" fill="none" stroke-linecap="round"/>
+  
+  <!-- 左叶子 -->
+  <path d="M148 260 Q120 250 110 270 Q130 275 148 260Z" fill="#3cb371" stroke="#2d8a4e" stroke-width="1.5"/>
+  
+  <!-- 右叶子 -->
+  <path d="M152 250 Q180 240 185 260 Q165 265 152 250Z" fill="#3cb371" stroke="#2d8a4e" stroke-width="1.5"/>
+
+  <!-- 花瓣 - 6片 -->
+  <defs>
+    <radialGradient id="petalGrad" cx="50%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#ff9eb5"/>
+      <stop offset="100%" stop-color="#ff6b8a"/>
+    </radialGradient>
+    <radialGradient id="centerGrad" cx="40%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#fff4a3"/>
+      <stop offset="100%" stop-color="#f5c842"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 花瓣从上到下顺时针 -->
+  <!-- 上 -->
+  <ellipse cx="150" cy="95" rx="28" ry="40" fill="url(#petalGrad)" stroke="#e85d7a" stroke-width="1" transform="rotate(0 150 150)"/>
+  <!-- 右上 -->
+  <ellipse cx="150" cy="95" rx="28" ry="40" fill="url(#petalGrad)" stroke="#e85d7a" stroke-width="1" transform="rotate(60 150 150)"/>
+  <!-- 右下 -->
+  <ellipse cx="150" cy="95" rx="28" ry="40" fill="url(#petalGrad)" stroke="#e85d7a" stroke-width="1" transform="rotate(120 150 150)"/>
+  <!-- 下 -->
+  <ellipse cx="150" cy="95" rx="28" ry="40" fill="url(#petalGrad)" stroke="#e85d7a" stroke-width="1" transform="rotate(180 150 150)"/>
+  <!-- 左下 -->
+  <ellipse cx="150" cy="95" rx="28" ry="40" fill="url(#petalGrad)" stroke="#e85d7a" stroke-width="1" transform="rotate(240 150 150)"/>
+  <!-- 左上 -->
+  <ellipse cx="150" cy="95" rx="28" ry="40" fill="url(#petalGrad)" stroke="#e85d7a" stroke-width="1" transform="rotate(300 150 150)"/>
+
+  <!-- 花心 -->
+  <circle cx="150" cy="150" r="22" fill="url(#centerGrad)" stroke="#d4a820" stroke-width="1.5"/>
+  
+  <!-- 花心小点装饰 -->
+  <circle cx="143" cy="143" r="2.5" fill="#e8b830" opacity="0.6"/>
+  <circle cx="157" cy="145" r="2" fill="#e8b830" opacity="0.6"/>
+  <circle cx="150" cy="158" r="2.5" fill="#e8b830" opacity="0.6"/>
+  <circle cx="146" cy="153" r="1.8" fill="#e8b830" opacity="0.6"/>
+  <circle cx="155" cy="153" r="1.8" fill="#e8b830" opacity="0.6"/>
+</svg>

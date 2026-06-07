@@ -99,6 +99,7 @@ db.exec(`
     files       TEXT DEFAULT '[]',
     designs     TEXT DEFAULT '[]',
     reasoning   TEXT DEFAULT '',
+    download_files TEXT DEFAULT '[]',
     created_at  TEXT DEFAULT (datetime('now','localtime')),
     FOREIGN KEY (conv_id) REFERENCES conversations(id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -107,6 +108,9 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_messages_conv_id ON messages(conv_id);
   CREATE INDEX IF NOT EXISTS idx_conversations_user_id ON conversations(user_id);
 `)
+
+  // Migration: add download_files column for existing databases
+  try { db.exec(`ALTER TABLE messages ADD COLUMN download_files TEXT DEFAULT '[]'`) } catch {}
 
 // ─── User queries ───
 const user = {
@@ -325,9 +329,9 @@ const conv = {
   getMessages(convId, userId) {
     return db.prepare('SELECT * FROM messages WHERE conv_id = ? AND user_id = ? ORDER BY id ASC').all(convId, userId)
   },
-  addMessage(convId, userId, role, text, parentId, files, designs, reasoning) {
-    const stmt = db.prepare('INSERT INTO messages (conv_id, user_id, role, text, parent_id, files, designs, reasoning) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    const result = stmt.run(convId, userId, role, text, parentId || null, files || '[]', designs || '[]', reasoning || '')
+  addMessage(convId, userId, role, text, parentId, files, designs, reasoning, downloadFiles) {
+    const stmt = db.prepare('INSERT INTO messages (conv_id, user_id, role, text, parent_id, files, designs, reasoning, download_files) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    const result = stmt.run(convId, userId, role, text, parentId || null, files || '[]', designs || '[]', reasoning || '', downloadFiles || '[]')
     return result.lastInsertRowid
   },
   updateMessage(id, userId, text) {

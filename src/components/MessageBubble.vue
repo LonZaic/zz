@@ -149,6 +149,32 @@
                 <div class="bubble">{{ text }}</div>
             </template>
 
+            <!-- ═══ Download bar — AI code blocks + server-generated files ═══ -->
+            <div v-if="role === 'ai' && allDownloads.length" class="download-bar">
+                <div
+                    v-for="item in allDownloads"
+                    :key="item.type + '-' + item.index"
+                    class="download-row"
+                >
+                    <div class="download-info">
+                        <svg class="download-file-icon" width="14" height="14" viewBox="0 0 24 24" fill="none">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M14 2v6h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M8 13h4M8 17h8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+                        </svg>
+                        <span class="download-name">{{ item.name }}</span>
+                        <span v-if="item.size" class="download-size">{{ formatSize(item.size) }}</span>
+                        <span v-if="downloadCountLabel(item)" class="download-count">{{ downloadCountLabel(item) }}</span>
+                    </div>
+                    <button class="download-btn" :title="t('download')" @click="downloadItem(item)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                            <path d="M12 3v12m0 0l-4-4m4 4l4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
             <!-- branch version navigator -->
             <div v-if="role === 'ai' && !streaming && siblingCount > 1" class="branch-nav">
                 <button class="branch-btn" :title="t('prevVersion')" @click="$emit('prevBranch')">
@@ -190,7 +216,7 @@
                     </button>
                 </div>
                 <div v-if="role === 'ai' && yammyActive" class="yammy-wrap" :class="{ 'yammy-shaking': yammyShaking }" @click.stop="$emit('yammyClick')">
-                    <img ref="yammyImg" src="/yammy.gif" class="yammy-gif" alt="yammy" />
+                    <img ref="yammyImg" :src="yammySrc" class="yammy-gif" alt="yammy" />
                 </div>
             </div>
         </div>
@@ -211,6 +237,8 @@ const { t } = useI18n()
 const props = defineProps({
     role: { type: String, required: true },
     text: { type: String, required: true },
+    msgId: { type: String, default: '' },
+    downloadFiles: { type: Array, default: () => [] },
     reasoning: { type: String, default: '' },
     files: { type: Array, default: () => [] },
     designs: { type: Array, default: () => [] },
@@ -306,7 +334,21 @@ const phaseLabel = computed(() => {
 
 // ─── Yammy GIF pause/play via canvas ───
 const yammyImg = ref(null)
+const yammySrc = ref('')          // reactive src — starts blank, NEVER auto-plays
 const yammyPausedSrc = ref('')
+// Cache the first-frame still image globally so it survives component re-renders
+let _globalPausedFrame = ''
+
+function captureFirstFrame(fromImg) {
+    if (!fromImg || !fromImg.complete) return null
+    try {
+        const c = document.createElement('canvas')
+        c.width = fromImg.naturalWidth
+        c.height = fromImg.naturalHeight
+        c.getContext('2d').drawImage(fromImg, 0, 0)
+        return c.toDataURL()
+    } catch { return null }
+}
 
 function pauseYammyGif() {
     const img = yammyImg.value
@@ -317,14 +359,13 @@ function pauseYammyGif() {
         c.height = img.naturalHeight
         c.getContext('2d').drawImage(img, 0, 0)
         yammyPausedSrc.value = c.toDataURL()
-        img.src = yammyPausedSrc.value
+        _globalPausedFrame = yammyPausedSrc.value
+        yammySrc.value = yammyPausedSrc.value
     } catch {}
 }
 
 function playYammyGif() {
-    const img = yammyImg.value
-    if (!img) return
-    img.src = '/yammy.gif?t=' + Date.now()
+    yammySrc.value = '/yammy.gif?t=' + Date.now()
     yammyPausedSrc.value = ''
 }
 
@@ -338,23 +379,30 @@ watch(() => props.yammyPlaying, (playing) => {
     })
 })
 
+// Load yammy via offscreen Image — NEVER show animated GIF until explicitly playing
 watch(() => props.yammyActive, (active) => {
     if (active) {
         nextTick(() => {
-            const img = yammyImg.value
-            if (img) {
-                img.src = '/yammy.gif?t=' + Date.now()
-                if (props.yammyPlaying) {
-                    // playing — let it animate
-                } else {
-                    const onLoad = () => { img.removeEventListener('load', onLoad); nextTick(() => pauseYammyGif()) }
-                    if (img.complete) pauseYammyGif()
-                    else img.addEventListener('load', onLoad)
+            if (props.yammyPlaying) {
+                playYammyGif()
+            } else if (_globalPausedFrame) {
+                yammySrc.value = _globalPausedFrame
+            } else {
+                // First time: load GIF offscreen, capture first frame, show static
+                const offscreen = new Image()
+                offscreen.onload = () => {
+                    const frame = captureFirstFrame(offscreen)
+                    if (frame) {
+                        _globalPausedFrame = frame
+                        yammyPausedSrc.value = frame
+                        yammySrc.value = frame
+                    }
                 }
+                offscreen.src = '/yammy.gif?t=' + Date.now()
             }
         })
     }
-})
+}, { immediate: true })
 
 const renderedText = computed(() => {
     if (props.role !== 'ai') return ''
@@ -407,6 +455,173 @@ async function copyText() {
         document.body.removeChild(ta)
     }
 }
+
+// ─── Download bar: extract fenced code blocks from AI responses ───
+const LANG_EXT = {
+    'javascript':'js','js':'js','jsx':'jsx','typescript':'ts','ts':'ts','tsx':'tsx',
+    'python':'py','py':'py',
+    'html':'html','css':'css','scss':'scss','sass':'sass','less':'less',
+    'json':'json','xml':'xml','yaml':'yml','yml':'yml','toml':'toml',
+    'markdown':'md','md':'md',
+    'bash':'sh','sh':'sh','shell':'sh','zsh':'sh','powershell':'ps1','ps1':'ps1',
+    'sql':'sql',
+    'java':'java','kotlin':'kt','swift':'swift',
+    'c':'c','cpp':'cpp','c++':'cpp','csharp':'cs','cs':'cs',
+    'go':'go','rust':'rs','rb':'rb','ruby':'rb',
+    'php':'php',
+    'vue':'vue','svelte':'svelte',
+    'mermaid':'mmd','mmd':'mmd',
+    'svg':'svg',
+    'dockerfile':'Dockerfile','docker':'Dockerfile',
+    'makefile':'Makefile',
+    'graphql':'graphql','gql':'graphql',
+    'r':'r','lua':'lua','perl':'pl','dart':'dart','scala':'scala',
+    'txt':'txt','text':'txt','ini':'ini','cfg':'cfg','env':'env',
+    'gitignore':'gitignore',
+    'diff':'diff','patch':'patch',
+}
+
+const BASE_NAMES = {
+    'html':'index','css':'styles','scss':'styles','sass':'styles','less':'styles',
+    'js':'script','jsx':'component','ts':'script','tsx':'component',
+    'py':'script','python':'script','json':'data','svg':'image','mmd':'diagram',
+    'md':'document','sql':'query','sh':'script','bash':'script',
+    'vue':'component','svelte':'component',
+    'dockerfile':'Dockerfile','makefile':'Makefile',
+    'java':'Main','go':'main','rust':'main','rb':'script','ruby':'script',
+    'php':'index','cpp':'main','c':'main','cs':'Program',
+    'swift':'main','kt':'Main',
+    'yaml':'config','yml':'config','xml':'data','toml':'config',
+    'ini':'config','env':'env','gitignore':'gitignore',
+    'lua':'script','perl':'script','r':'script','dart':'main','scala':'Main',
+    'graphql':'schema','gql':'schema',
+    'powershell':'script','ps1':'script',
+    'diff':'changes','patch':'changes',
+}
+
+function detectLangFromContent(code) {
+    const trimmed = code.trim()
+    // HTML / XML / SVG — markup patterns
+    if (/^\s*<!DOCTYPE\s+html/i.test(trimmed) || /^\s*<html\b/i.test(trimmed)) return 'html'
+    if (/^\s*<\?xml/.test(trimmed) || /^\s*<svg\b/i.test(trimmed)) return 'svg'
+    if (/^\s*<[a-zA-Z][^>]*>[\s\S]*<\//.test(trimmed) && !/^[#./]/.test(trimmed)) return 'html'
+    // JSON
+    if (/^\s*[\[{]/.test(trimmed) && /[\]}]\s*$/.test(trimmed) && !/[:=]\s/.test(trimmed.slice(0, 40))) return 'json'
+    // Python — def, import (without from/React), print, class, if __name__
+    if (/^\s*(def\s|class\s+\w+.*:|import\s+\w+|from\s+\w+\s+import|if\s+__name__\s*==|print\s*\(|elif\s|else:|except|with\s+|async\s+def)/m.test(trimmed)) return 'python'
+    // JavaScript / TypeScript
+    if (/^\s*(import\s+(React|{)|export\s+(default\s+)?(function|class|const|let|var|interface|type)|const\s+\w+\s*=|let\s+\w+\s*=|var\s+\w+\s*=)/m.test(trimmed)) return 'js'
+    // JSX / TSX
+    if (/^\s*import\s+React/.test(trimmed) || /^\s*export\s+(default\s+)?function/.test(trimmed) || /<\w+[\s>]/.test(trimmed) && /function|const|import/.test(trimmed)) return 'jsx'
+    // CSS / SCSS
+    if (/^\s*[.#@][\w-]+\s*\{/.test(trimmed) && /[:;]\s/.test(trimmed)) return 'css'
+    // SQL
+    if (/^\s*(SELECT|INSERT|UPDATE|DELETE|CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE)\b/i.test(trimmed)) return 'sql'
+    // Shell / Bash
+    if (/^\s*#!/.test(trimmed) || /^\s*(apt|brew|npm|yarn|pip|git|docker|cd|ls|mkdir|echo|export)\s/.test(trimmed)) return 'sh'
+    // YAML
+    if (/^\s*[\w-]+\s*:\s/.test(trimmed) && !/[{}();]/.test(trimmed.slice(0, 200)) && (trimmed.includes('\n') || trimmed.includes(':'))) return 'yaml'
+    // Markdown
+    if (/^#+\s/.test(trimmed) || /^\s*[-*]\s/.test(trimmed) && !/[{}().;=]/.test(trimmed.slice(0, 100))) return 'md'
+    // C / C++
+    if (/^\s*#include\s*[<"]/.test(trimmed)) return 'cpp'
+    // Java
+    if (/^\s*(public\s+class|package\s+\w+)/m.test(trimmed)) return 'java'
+    // Go
+    if (/^\s*package\s+main\b/m.test(trimmed) && /func\s/.test(trimmed)) return 'go'
+    // Rust
+    if (/^\s*fn\s+main\b/.test(trimmed) || /^\s*use\s+\w+::/.test(trimmed)) return 'rust'
+    // Ruby
+    if (/^\s*(require\s+|def\s+\w+|class\s+\w+\s*<)/.test(trimmed) && /end\s*$/.test(trimmed)) return 'ruby'
+    // PHP
+    if (/^\s*<\?php/.test(trimmed)) return 'php'
+    return null
+}
+
+const _DL_COUNTS_KEY = 'bbot_dl_counts'
+const downloadCounts = ref(_loadDlCounts())
+
+function _loadDlCounts() {
+    try { return JSON.parse(localStorage.getItem(_DL_COUNTS_KEY) || '{}') } catch { return {} }
+}
+function _saveDlCounts() {
+    try { localStorage.setItem(_DL_COUNTS_KEY, JSON.stringify(downloadCounts.value)) } catch {}
+}
+
+const codeBlocks = computed(() => {
+    if (props.role !== 'ai' || props.streaming || !props.text) return []
+    const text = props.text
+    const blocks = []
+    const regex = /```(\w*)\n([\s\S]*?)```/g
+    let match, idx = 0
+    while ((match = regex.exec(text)) !== null) {
+        let lang = (match[1] || '').toLowerCase().trim()
+        const code = match[2]
+        if (!lang) lang = detectLangFromContent(code) || ''
+        const ext = LANG_EXT[lang] || 'txt'
+        const base = BASE_NAMES[lang] || (lang || 'file')
+        const name = `${base}-${idx + 1}.${ext}`
+        blocks.push({ index: idx, lang, code, name, ext, type: 'code' })
+        idx++
+    }
+    return blocks
+})
+
+// Merge server-generated download files + auto-detected code blocks
+const allDownloads = computed(() => {
+    const items = []
+    for (let i = 0; i < (props.downloadFiles || []).length; i++) {
+        const f = props.downloadFiles[i]
+        items.push({ type: 'server', index: i, name: f.name, url: f.url, size: f.size })
+    }
+    for (const b of codeBlocks.value) {
+        items.push({ ...b, type: 'code' })
+    }
+    return items
+})
+
+function downloadItem(item) {
+    const key = `${props.msgId || 'msg'}-${item.type}-${item.index}`
+    if (item.type === 'server' && item.url) {
+        // Server file: fetch to force download (anchor click with cross-origin URL may be ignored)
+        const a = document.createElement('a')
+        a.href = item.url
+        a.download = item.name
+        document.body.appendChild(a)
+        a.click()
+        document.body.removeChild(a)
+    } else if (item.type === 'code') {
+        const mime = item.lang === 'svg' ? 'image/svg+xml' : 'text/plain'
+        const blob = new Blob([item.code], { type: mime + ';charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = item.name
+        document.body.appendChild(a)
+        a.click()
+        document.body.removeChild(a)
+        URL.revokeObjectURL(url)
+    }
+    // Replace entire ref value to guarantee Vue reactivity
+    const next = { ...downloadCounts.value }
+    next[key] = (next[key] || 0) + 1
+    downloadCounts.value = next
+    _saveDlCounts()
+}
+
+function downloadCountLabel(item) {
+    const key = `${props.msgId || 'msg'}-${item.type}-${item.index}`
+    const n = downloadCounts.value[key] || 0
+    if (n === 0) return ''
+    return t('downloaded') + n + t('times')
+}
+
+function formatSize(bytes) {
+    if (!bytes || bytes < 0) return ''
+    if (bytes < 1024) return bytes + ' B'
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB'
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+}
 </script>
 
 <style scoped>
@@ -419,7 +634,7 @@ async function copyText() {
 .msg.user {
     margin-left: auto;
     max-width: 65%;
-    justify-content: flex-end;
+    width: fit-content;
 }
 .body { position: relative; min-width: 0; }
 .bubble {
@@ -431,7 +646,6 @@ async function copyText() {
 .msg.user .bubble {
     background: var(--bg3); border: 1px solid var(--border);
     border-radius: var(--radius-lg);
-    width: fit-content;
     max-width: 100%;
 }
 .msg.ai .body {
@@ -628,4 +842,75 @@ async function copyText() {
     transition: all .15s;
 }
 .device-pick-undo:hover { border-color: var(--red); color: var(--red); }
+
+/* ─── download bar ─── */
+.download-bar {
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.download-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg2);
+    transition: border-color 0.15s;
+    height: 28px;
+}
+.download-row:hover {
+    border-color: var(--accent-muted);
+}
+.download-info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+}
+.download-file-icon {
+    flex-shrink: 0;
+    color: var(--text3);
+}
+.download-name {
+    font-size: 12px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.download-size {
+    font-size: 10px;
+    color: var(--text3);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.download-count {
+    font-size: 10px;
+    color: var(--text3);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.download-btn {
+    flex-shrink: 0;
+    width: 24px; height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: transparent;
+    color: var(--text3);
+    cursor: pointer;
+    transition: all 0.15s;
+}
+.download-btn:hover {
+    background: var(--bg3);
+    color: var(--accent);
+}
 </style>

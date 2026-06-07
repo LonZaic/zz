@@ -244,24 +244,24 @@ body {
 /* ─── Fullscreen overlay ─── */
 .mermaid-overlay {
   position: fixed; inset: 0; z-index: 10000;
-  background: rgba(0,0,0,.8);
+  background: rgba(0,0,0,.85);
   display: flex; align-items: center; justify-content: center;
   animation: mer-fadein .15s;
 }
 @keyframes mer-fadein { from { opacity: 0; } }
 .mermaid-overlay-inner {
-  padding: 20px;
-  background: var(--bg);
+  padding: 24px;
+  background: #fff;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   max-width: 95vw; max-height: 95vh;
   overflow: auto;
 }
 .mermaid-overlay-inner svg {
+  width: auto; height: auto;
   max-width: 90vw;
-  max-height: 90vh;
-  height: auto; width: auto;
-  display: block; margin: 0 auto;
+  max-height: 85vh;
+  display: block;
 }
 .mermaid-overlay-close {
   position: absolute; top: 16px; right: 16px;

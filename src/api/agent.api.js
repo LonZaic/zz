@@ -98,6 +98,7 @@ export async function aiChatStream(messages, model, onChunk, onDone, signal) {
   let buffer = ''
   let replyText = ''
   let reasoningText = ''
+  let hasContent = false  // track if any content delta was received (for reasoning-only models)
 
   while (true) {
     const { done, value } = await reader.read()
@@ -112,6 +113,7 @@ export async function aiChatStream(messages, model, onChunk, onDone, signal) {
       if (trimmed.startsWith('data:')) {
         const payload = trimmed.slice(5).trim()
         if (payload === '[DONE]') {
+          if (!hasContent && reasoningText) replyText = reasoningText
           onDone?.({ reply: replyText, reasoning: reasoningText })
           return { reply: replyText, reasoning: reasoningText }
         }
@@ -119,12 +121,14 @@ export async function aiChatStream(messages, model, onChunk, onDone, signal) {
           const data = JSON.parse(payload)
           const delta = data.choices?.[0]?.delta
           if (delta?.reasoning_content) reasoningText += delta.reasoning_content
-          if (delta?.content) replyText += delta.content
+          if (delta?.content) { hasContent = true; replyText += delta.content }
+          if (!hasContent && reasoningText) replyText = reasoningText
           onChunk?.({ reply: replyText, reasoning: reasoningText })
         } catch { /* skip */ }
       }
     }
   }
+  if (!hasContent && reasoningText) replyText = reasoningText
   onDone?.({ reply: replyText, reasoning: reasoningText })
   return { reply: replyText, reasoning: reasoningText }
 }

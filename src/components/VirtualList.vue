@@ -60,13 +60,15 @@ function itemTop(index) {
 }
 
 const totalHeight = computed(() => {
-    const len = props.items.length
+    const items = props.items || []
+    const len = items.length
     if (len === 0) return 0
     return itemTop(len)
 })
 
 const startIndex = computed(() => {
-    const len = props.items.length
+    const items = props.items || []
+    const len = items.length
     if (len === 0) return -1
     const st = scrollTop.value
     let idx = 0
@@ -81,7 +83,8 @@ const startIndex = computed(() => {
 })
 
 const endIndex = computed(() => {
-    const len = props.items.length
+    const items = props.items || []
+    const len = items.length
     if (len === 0) return -1
     const bottom = scrollTop.value + containerHeight.value
     let idx = len - 1
@@ -95,7 +98,7 @@ const endIndex = computed(() => {
 })
 
 const renderItems = computed(() => {
-    if (props.items.length === 0) return []
+    if (!props.items || props.items.length === 0) return []
     const start = startIndex.value
     const end = endIndex.value
     const result = []
@@ -167,7 +170,16 @@ onUnmounted(() => {
     }
 })
 
-defineExpose({ scrollToBottom, isAtBottom })
+function scrollToIndex(index) {
+    nextTick(() => {
+        if (containerRef.value) {
+            const top = itemTop(index)
+            containerRef.value.scrollTop = Math.max(0, top - 12)
+        }
+    })
+}
+
+defineExpose({ scrollToBottom, scrollToIndex, isAtBottom })
 </script>
 
 <style scoped>

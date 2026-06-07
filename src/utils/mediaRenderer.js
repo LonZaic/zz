@@ -54,18 +54,21 @@ export function renderSvgBlock(wrap) {
 export async function renderMermaidBlock(el) {
   if (!el || el.hasAttribute('data-processed')) return
   if (!ensureMermaid()) {
-    el.setAttribute('data-processed', 'waiting')
+    // Mermaid CDN hasn't loaded yet — don't mark, will retry
     return
   }
   const code = el.textContent || ''
   if (!code.trim()) {
-    el.setAttribute('data-processed', 'empty')
+    el.setAttribute('data-processed', 'true')
     return
   }
 
   // Find the wrapper
   const wrap = el.closest('.mermaid-wrap')
   if (!wrap) return
+
+  // Mark as processing to prevent double-render
+  el.setAttribute('data-processed', 'rendering')
 
   try {
     const id = 'm_' + Math.random().toString(36).slice(2, 8)
@@ -106,11 +109,26 @@ export function renderAll() {
   const svgWraps = document.querySelectorAll('.svg-render-wrap:not([data-rendered])')
   svgWraps.forEach(renderSvgBlock)
 
-  // Mermaid blocks (only if mermaid is loaded)
+  // Mermaid blocks — retry any that haven't rendered successfully
   if (window.mermaid && ensureMermaid()) {
-    const mermaidEls = document.querySelectorAll('.mermaid:not([data-processed])')
+    const mermaidEls = document.querySelectorAll('.mermaid:not([data-processed="true"]):not([data-processed="rendering"])')
     mermaidEls.forEach(el => renderMermaidBlock(el))
   }
+}
+
+// ─── Mermaid CDN load watcher — retry when mermaid becomes available ───
+let _mermaidRetryTimer = null
+function watchMermaidLoad() {
+  if (typeof window === 'undefined') return
+  if (_mermaidRetryTimer) return
+  _mermaidRetryTimer = setInterval(() => {
+    if (window.mermaid) {
+      clearInterval(_mermaidRetryTimer)
+      _mermaidRetryTimer = null
+      ensureMermaid()
+      renderAll()
+    }
+  }, 300)
 }
 
 // ─── Event delegation for mermaid toolbar buttons ───
@@ -147,19 +165,27 @@ function installMermaidDelegation() {
       e.stopPropagation()
       const wrap = fullBtn.closest('.mermaid-wrap')
       if (!wrap) return
-      const svg = wrap.querySelector('.mermaid-body svg')
-      if (!svg) return
+      const svgEl = wrap.querySelector('.mermaid-body svg')
+      if (!svgEl) return
 
+      // Remove existing overlay
       const existing = document.querySelector('.mermaid-overlay')
       if (existing) existing.remove()
 
-      const clone = svg.cloneNode(true)
+      // Clone SVG as string via outerHTML — avoids namespace issues with cloneNode
+      const svgHtml = svgEl.outerHTML
+
       const overlay = document.createElement('div')
       overlay.className = 'mermaid-overlay'
-      overlay.innerHTML = '<div class="mermaid-overlay-close" title="关闭"></div>'
+
+      const closeBtn = document.createElement('div')
+      closeBtn.className = 'mermaid-overlay-close'
+      closeBtn.title = '关闭'
+      overlay.appendChild(closeBtn)
+
       const inner = document.createElement('div')
       inner.className = 'mermaid-overlay-inner'
-      inner.appendChild(clone)
+      inner.innerHTML = svgHtml
       overlay.appendChild(inner)
 
       overlay.addEventListener('click', function(ev) {
@@ -183,6 +209,7 @@ export function startMediaObserver() {
 
   ensureMermaid()
   installMermaidDelegation()
+  watchMermaidLoad()
 
   _observer = new MutationObserver(() => {
     requestAnimationFrame(() => renderAll())
@@ -200,6 +227,7 @@ export function startMediaObserver() {
 // Auto-start
 if (typeof window !== 'undefined') {
   installMermaidDelegation()
+  watchMermaidLoad()
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => startMediaObserver())
   } else {
